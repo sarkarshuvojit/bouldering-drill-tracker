@@ -25,6 +25,7 @@ interface Config {
 interface Touch {
   value: number
   timestamp: string
+  timeOnBoard: number
 }
 
 interface Session {
@@ -32,6 +33,7 @@ interface Session {
   startTime: string
   endTime: string
   totalTime: number
+  totalTimeOnBoard: number
   touches: Touch[]
   totalTouches: number
   falls: number
@@ -53,6 +55,7 @@ function App() {
   const [showConfig, setShowConfig] = useState(false)
   const [state, setState] = useState<AppState>('idle')
   const [sessionStartTime, setSessionStartTime] = useState<number>(0)
+  const [boardStartTime, setBoardStartTime] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState(0)
   const [touches, setTouches] = useState<Touch[]>([])
   const [currentTouchInput, setCurrentTouchInput] = useState('')
@@ -112,6 +115,7 @@ function App() {
               audioRef.current.currentTime = 0
               audioRef.current.play().catch(err => console.log('Audio play failed:', err))
             }
+            setBoardStartTime(Date.now())
             setState('active')
             return 0
           }
@@ -129,6 +133,7 @@ function App() {
   const startSession = () => {
     const now = Date.now()
     setSessionStartTime(now)
+    setBoardStartTime(now)
     setElapsedTime(0)
     setTouches([])
     setState('active')
@@ -137,9 +142,11 @@ function App() {
   const addTouch = (e: React.FormEvent) => {
     e.preventDefault()
     const value = parseInt(currentTouchInput) || 0
+    const timeOnBoard = Date.now() - boardStartTime
     const touch: Touch = {
       value,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      timeOnBoard
     }
     const newTouches = [...touches, touch]
     setTouches(newTouches)
@@ -156,12 +163,14 @@ function App() {
   }
 
   const skipRest = () => {
+    setBoardStartTime(Date.now())
     setState('active')
     setRestTimeLeft(0)
   }
 
   const completeSession = (finalTouches: Touch[]) => {
     const totalTime = Date.now() - sessionStartTime
+    const totalTimeOnBoard = finalTouches.reduce((sum, t) => sum + (t.timeOnBoard || 0), 0)
     const totalTouches = finalTouches.reduce((sum, t) => sum + t.value, 0)
     const falls = finalTouches.length
 
@@ -170,6 +179,7 @@ function App() {
       startTime: new Date(sessionStartTime).toISOString(),
       endTime: new Date().toISOString(),
       totalTime,
+      totalTimeOnBoard,
       touches: finalTouches,
       totalTouches,
       falls
@@ -195,6 +205,8 @@ function App() {
 
   const totalTouches = touches.reduce((sum, t) => sum + t.value, 0)
   const progress = (totalTouches / config.targetTouches) * 100
+  const liveBoardTime = touches.reduce((sum, t) => sum + (t.timeOnBoard || 0), 0)
+    + (state === 'active' ? Date.now() - boardStartTime : 0)
 
   return (
     <div className="min-h-screen p-4 md:p-8 relative z-10">
@@ -326,10 +338,14 @@ function App() {
 
         {(state === 'active' || state === 'resting') && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="p-5 rounded-xl wall-texture border border-zinc-700">
                 <div className="text-xs text-zinc-500 mb-1 font-mono uppercase tracking-wide">Time</div>
                 <div className="text-3xl font-black text-zinc-100 font-mono">{formatTime(elapsedTime)}</div>
+              </div>
+              <div className="p-5 rounded-xl wall-texture border border-zinc-700">
+                <div className="text-xs text-zinc-500 mb-1 font-mono uppercase tracking-wide">Board Time</div>
+                <div className="text-3xl font-black text-purple-400 font-mono">{formatTime(liveBoardTime)}</div>
               </div>
               <div className="p-5 rounded-xl wall-texture border border-zinc-700">
                 <div className="text-xs text-zinc-500 mb-1 font-mono uppercase tracking-wide">Touches</div>
@@ -424,10 +440,14 @@ function App() {
           <div className="text-center py-12">
             <div className="mb-10 p-10 rounded-xl wall-texture border border-emerald-600/50 chalk-dust">
               <h2 className="text-2xl font-black text-emerald-400 mb-6 uppercase tracking-wider">Send Complete!</h2>
-              <div className="grid grid-cols-3 gap-6 mb-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-6">
                 <div>
                   <div className="text-xs text-zinc-500 font-mono uppercase mb-1">Time</div>
                   <div className="text-3xl font-black text-zinc-100 font-mono">{formatTime(elapsedTime)}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-zinc-500 font-mono uppercase mb-1">Board Time</div>
+                  <div className="text-3xl font-black text-purple-400 font-mono">{formatTime(liveBoardTime)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-zinc-500 font-mono uppercase mb-1">Touches</div>
@@ -468,10 +488,14 @@ function App() {
                       <div className="font-black text-zinc-400 font-mono">{formatTime(session.totalTime)}</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-4 text-center">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                     <div>
                       <div className="text-xs text-zinc-600 uppercase tracking-wide font-mono">Touches</div>
                       <div className="text-2xl font-black text-emerald-400 font-mono">{session.totalTouches}</div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-zinc-600 uppercase tracking-wide font-mono">Board Time</div>
+                      <div className="text-2xl font-black text-purple-400 font-mono">{formatTime(session.totalTimeOnBoard || 0)}</div>
                     </div>
                     <div>
                       <div className="text-xs text-zinc-600 uppercase tracking-wide font-mono">Attempts</div>
